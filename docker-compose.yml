@@ -1,0 +1,64 @@
+# Define los servicios (contenedores) del entorno local PostgreSQL
+services:
+  # Servicio de base de datos PostgreSQL
+  myDB:
+    # Imagen oficial de PostgreSQL (version fija por variable)
+    image: postgres:${POSTGRES_VERSION:-15.3}
+    # Reinicio automatico ante caidas/reinicio de Docker
+    restart: always
+    # Mapea puerto host:contenedor -> 5432 local hacia 5432 de PostgreSQL
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    # Solo un usuario de base de datos (root) para administrar y ver todas las DB
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-root}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-root}
+      - POSTGRES_DB=${POSTGRES_DB:-postgres}
+    # Verifica salud real de PostgreSQL antes de levantar dependencias
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    # Persistencia con volumen nombrado de Docker (estable multiplataforma)
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # Conecta el servicio a la red interna compartida
+    networks:
+      - course_net
+
+  # Servicio web de administracion para PostgreSQL (pgAdmin)
+  pdAdmin:
+    # Imagen oficial de pgAdmin 4
+    image: dpage/pgadmin4:${PGADMIN_VERSION:-latest}
+    # Reinicio automatico ante caidas/reinicio de Docker
+    restart: always
+    # Espera a que PostgreSQL este saludable antes de arrancar pgAdmin
+    depends_on:
+      myDB:
+        condition: service_healthy
+    # Mapea puerto host:contenedor -> 8080 local hacia 80 de pgAdmin
+    ports:
+      - '${PGADMIN_PORT:-8080}:80'
+    # Credenciales iniciales para login web de pgAdmin
+    environment:
+      - PGADMIN_DEFAULT_EMAIL=${PGADMIN_DEFAULT_EMAIL:-admin@local.dev}
+      - PGADMIN_DEFAULT_PASSWORD=${PGADMIN_DEFAULT_PASSWORD:-root}
+    # Persistencia con volumen nombrado para configuracion/sesiones
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    # Conecta pgAdmin a la misma red que PostgreSQL para que se vean entre si
+    networks:
+      - course_net
+
+# Redes Docker del proyecto
+networks:
+  # Red tipo bridge para comunicacion interna entre contenedores
+  course_net:
+    driver: bridge
+
+# Volumenes nombrados administrados por Docker
+volumes:
+  postgres_data:
+  pgadmin_data:
